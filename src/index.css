@@ -30,6 +30,8 @@
   --color-surface-tertiary:  #e9edef;
 
   --color-chat-bg:       #efeae2;
+  --color-chat-bg-alt:   #ffffff;
+  --color-chat-bg-dark-alt: #1a1a2e;
   --color-chat-outgoing: #d9fdd3;
   --color-chat-incoming: #ffffff;
 
@@ -58,6 +60,8 @@
   --color-surface-tertiary:  #2a3942;
 
   --color-chat-bg:       #0b141a;
+  --color-chat-bg-alt:   #1e1e2e;
+  --color-chat-bg-dark-alt: #050a0e;
   --color-chat-outgoing: #005c4b;
   --color-chat-incoming: #202c33;
 
@@ -99,6 +103,8 @@ body {
   color: var(--color-text-primary);
   background-color: var(--color-surface);
   -webkit-font-smoothing: antialiased;
+  /* Smooth theme transitions on all colour properties */
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* ─── Scrollbar custom ─── */
@@ -131,7 +137,7 @@ body {
 
 .border-theme  { border-color: var(--color-border); }
 
-.hover-bg { transition: background-color 0.1s; }
+.hover-bg { transition: background-color 0.15s; }
 .hover-bg:hover { background-color: var(--color-hover); }
 
 .active-bg { background-color: var(--color-active) !important; }
@@ -141,12 +147,97 @@ body {
 [data-font-size="medium"] { font-size: 15px; }
 [data-font-size="large"]  { font-size: 17px; }
 
-/* ─── Chat bubble ─── */
+/* ─── Chat bubble colours ─── */
 .bubble-outgoing { background-color: var(--color-chat-outgoing); }
 .bubble-incoming { background-color: var(--color-chat-incoming); }
 
-/* ─── Transitions ─── */
+/* ─── Chat background variants ─────────────────────────────────────────── */
+/* Applied by ThemeProvider based on themeStore.chatBackground value         */
+
+[data-chat-bg="default"] {
+  --color-chat-bg: #efeae2;
+}
+.dark [data-chat-bg="default"] {
+  --color-chat-bg: #0b141a;
+}
+
+[data-chat-bg="white"] {
+  --color-chat-bg: #ffffff;
+}
+.dark [data-chat-bg="white"] {
+  --color-chat-bg: #1e1e2e;
+}
+
+[data-chat-bg="dark"] {
+  --color-chat-bg: #2a2a3a;
+}
+.dark [data-chat-bg="dark"] {
+  --color-chat-bg: #050a0e;
+}
+
+/* Dot pattern: subtle repeating dots */
+[data-chat-bg="pattern-dots"] {
+  --color-chat-bg: #efeae2;
+  --chat-bg-image: radial-gradient(circle, rgba(0,0,0,0.08) 1px, transparent 1px);
+  --chat-bg-size: 20px 20px;
+}
+.dark [data-chat-bg="pattern-dots"] {
+  --color-chat-bg: #0b141a;
+  --chat-bg-image: radial-gradient(circle, rgba(255,255,255,0.06) 1px, transparent 1px);
+  --chat-bg-size: 20px 20px;
+}
+
+/* Bubble pattern: WhatsApp-style tiled SVG pattern */
+[data-chat-bg="pattern-bubble"] {
+  --color-chat-bg: #e5ddd5;
+  --chat-bg-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Ccircle cx='15' cy='15' r='6' fill='none' stroke='rgba(0,0,0,0.06)' stroke-width='1.5'/%3E%3Ccircle cx='45' cy='35' r='4' fill='none' stroke='rgba(0,0,0,0.05)' stroke-width='1.5'/%3E%3Crect x='8' y='32' width='14' height='8' rx='4' fill='none' stroke='rgba(0,0,0,0.05)' stroke-width='1.5'/%3E%3Crect x='38' y='10' width='14' height='8' rx='4' fill='none' stroke='rgba(0,0,0,0.04)' stroke-width='1.5'/%3E%3C/svg%3E");
+  --chat-bg-size: 60px 60px;
+}
+.dark [data-chat-bg="pattern-bubble"] {
+  --color-chat-bg: #0b141a;
+  --chat-bg-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Ccircle cx='15' cy='15' r='6' fill='none' stroke='rgba(255,255,255,0.05)' stroke-width='1.5'/%3E%3Ccircle cx='45' cy='35' r='4' fill='none' stroke='rgba(255,255,255,0.04)' stroke-width='1.5'/%3E%3Crect x='8' y='32' width='14' height='8' rx='4' fill='none' stroke='rgba(255,255,255,0.04)' stroke-width='1.5'/%3E%3Crect x='38' y='10' width='14' height='8' rx='4' fill='none' stroke='rgba(255,255,255,0.03)' stroke-width='1.5'/%3E%3C/svg%3E");
+  --chat-bg-size: 60px 60px;
+}
+
+/* Apply the background image/size to elements using the chat-bg class */
+.chat-bg {
+  background-color: var(--color-chat-bg);
+  background-image: var(--chat-bg-image, none);
+  background-size: var(--chat-bg-size, auto);
+}
+
+/* ─── Transition globale thème ─── */
 .theme-transition,
 .theme-transition * {
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    fill 0.2s ease,
+    stroke 0.2s ease !important;
+}
+
+/* ─── Animations ─── */
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out both;
+}
+
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(16px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.animate-slide-in-right {
+  animation: slide-in-right 0.2s ease-out both;
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.animate-scale-in {
+  animation: scale-in 0.15s ease-out both;
 }

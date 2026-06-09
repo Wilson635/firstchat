@@ -1,10 +1,16 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { secureStorage } from "@/services/secureStorage";
 
 export type ThemeMode = "light" | "dark" | "system";
 export type AccentColor = "green" | "blue" | "purple" | "orange" | "red";
 export type FontSize = "small" | "medium" | "large";
-export type ChatBackground = "default" | "dark" | "light" | "pattern1" | "pattern2";
+export type ChatBackground =
+  | "default"     // WhatsApp beige / dark navy
+  | "white"       // clean white / dark
+  | "dark"        // near-black / near-black
+  | "pattern-dots"    // subtle dot pattern
+  | "pattern-bubble"; // WhatsApp-style bubble pattern
 
 interface ThemeState {
   theme: ThemeMode;
@@ -31,7 +37,10 @@ export const useThemeStore = create<ThemeState>()(
     }),
     {
       name: "enterprise-chat-theme",
-      storage: createJSONStorage(() => localStorage),
+      // Persist to Tauri encrypted store (desktop) or sessionStorage (web preview).
+      // Theme preferences are not secrets but keeping them in secureStorage
+      // avoids any plaintext exposure and provides consistent storage behaviour.
+      storage: createJSONStorage(() => secureStorage),
     }
   )
 );
