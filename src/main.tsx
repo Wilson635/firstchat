@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import { router } from "@/router";
 import { useThemeStore } from "@/store/themeStore";
+import { useAuthStore } from "@/store/authStore";
 import { AppInitializer } from "@/components/AppInitializer";
 import "@/index.css";
 
@@ -70,22 +71,48 @@ const accentMap: Record<string, Record<string, string>> = {
   },
 };
 
+/** Apply accent CSS variables and the --color-active tint to :root. */
+function applyAccent(accentColor: string, isDark: boolean) {
+  const root = document.documentElement;
+  const palette = accentMap[accentColor] ?? accentMap.green;
+  Object.entries(palette).forEach(([key, value]) =>
+    root.style.setProperty(key, value)
+  );
+  // Active tint: 15% opacity in dark, 10% in light
+  root.style.setProperty(
+    "--color-active",
+    isDark
+      ? `${palette["--color-primary-500"]}26`
+      : `${palette["--color-primary-500"]}1a`
+  );
+}
+
 function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { theme, accentColor, fontSize, chatBackground } = useThemeStore();
+
+  // ── Rehydrate theme store when the authenticated user changes ────────────
+  // This ensures each user loads their own scoped preferences on
+  // login / logout / account switch (key changes from ":userId" to ":anonymous").
+  React.useEffect(() => {
+    const unsub = useAuthStore.subscribe((state, prevState) => {
+      if (state.user?.id !== prevState.user?.id) {
+        useThemeStore.persist.rehydrate();
+      }
+    });
+    return unsub;
+  }, []);
 
   React.useEffect(() => {
     const root = document.documentElement;
 
     // ── 1. Resolve system theme ──────────────────────────────────────────
-    const effectiveTheme =
+    const isDark =
       theme === "system"
         ? window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light"
-        : theme;
+        : theme === "dark";
 
-    root.classList.toggle("dark",  effectiveTheme === "dark");
-    root.classList.toggle("light", effectiveTheme === "light");
+    root.classList.toggle("dark",  isDark);
+    root.classList.toggle("light", !isDark);
     // Enable smooth transitions globally on theme change
     root.classList.add("theme-transition");
 
@@ -95,26 +122,18 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
     // ── 3. Chat background ───────────────────────────────────────────────
     root.setAttribute("data-chat-bg", chatBackground);
 
-    // ── 4. Accent palette ────────────────────────────────────────────────
-    const palette = accentMap[accentColor] ?? accentMap.green;
-    Object.entries(palette).forEach(([key, value]) => {
-      root.style.setProperty(key, value);
-    });
-
-    // Also update the --color-active tint to match accent
-    root.style.setProperty(
-      "--color-active",
-      effectiveTheme === "dark"
-        ? `${palette["--color-primary-500"]}26`  // 15% opacity
-        : `${palette["--color-primary-500"]}1a`  // 10% opacity
-    );
+    // ── 4. Accent palette + active tint ──────────────────────────────────
+    applyAccent(accentColor, isDark);
 
     // ── 5. System theme change listener ──────────────────────────────────
+    // Also recomputes --color-active so tint stays consistent with dark/light.
     if (theme === "system") {
       const mq = window.matchMedia("(prefers-color-scheme: dark)");
       const handler = (e: MediaQueryListEvent) => {
         root.classList.toggle("dark",  e.matches);
         root.classList.toggle("light", !e.matches);
+        // Recompute accent tint for new dark/light state
+        applyAccent(accentColor, e.matches);
       };
       mq.addEventListener("change", handler);
       return () => mq.removeEventListener("change", handler);

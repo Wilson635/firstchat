@@ -28,6 +28,31 @@ function normalizeChatBg(raw: unknown): ChatBackground {
   return LEGACY_BG_MAP[str] ?? "default";
 }
 
+/**
+ * Storage adapter scoped by authenticated user ID.
+ * Keys become `enterprise-chat-theme:<userId>` so each user on a shared
+ * device keeps their own appearance settings.
+ * Falls back to "anonymous" before login (transient, overwritten on sign-in).
+ */
+const userScopedStorage = {
+  getItem: async (name: string): Promise<string | null> => {
+    // Lazy import to avoid circular dependency at module load time
+    const { useAuthStore } = await import("@/store/authStore");
+    const userId = useAuthStore.getState().user?.id ?? "anonymous";
+    return secureStorage.getItem(`${name}:${userId}`);
+  },
+  setItem: async (name: string, value: string): Promise<void> => {
+    const { useAuthStore } = await import("@/store/authStore");
+    const userId = useAuthStore.getState().user?.id ?? "anonymous";
+    return secureStorage.setItem(`${name}:${userId}`, value);
+  },
+  removeItem: async (name: string): Promise<void> => {
+    const { useAuthStore } = await import("@/store/authStore");
+    const userId = useAuthStore.getState().user?.id ?? "anonymous";
+    return secureStorage.removeItem(`${name}:${userId}`);
+  },
+};
+
 interface ThemeState {
   theme: ThemeMode;
   accentColor: AccentColor;
@@ -54,7 +79,8 @@ export const useThemeStore = create<ThemeState>()(
     {
       name: "enterprise-chat-theme",
       // Tauri desktop : plugin-store chiffré ; web preview : sessionStorage.
-      storage: createJSONStorage(() => secureStorage),
+      // The userScopedStorage wrapper appends :<userId> to the key.
+      storage: createJSONStorage(() => userScopedStorage),
       // Normalize legacy chatBackground values during rehydration
       onRehydrateStorage: () => (state) => {
         if (state) {
