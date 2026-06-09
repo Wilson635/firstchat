@@ -1,6 +1,6 @@
 use crate::{config::AppConfig, db, SharedState};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Manager, State};
 
 #[derive(Debug, Serialize)]
 pub struct AppStatus {

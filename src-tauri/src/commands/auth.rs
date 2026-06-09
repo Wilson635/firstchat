@@ -7,7 +7,7 @@ use tauri::State;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct UserProfile {
-    pub id: i32,
+    pub id: i64,
     pub username: String,
     pub display_name: String,
     pub email: Option<String>,
@@ -23,7 +23,7 @@ pub struct UserProfile {
 #[derive(Debug, Serialize, Deserialize)]
 struct Claims {
     sub: String,
-    user_id: i32,
+    user_id: i64,
     role: String,
     exp: i64,
     iat: i64,
@@ -43,14 +43,8 @@ pub async fn cmd_ldap_login(
 ) -> Result<LoginResult, String> {
     let (pool, config, jwt_secret) = {
         let s = state.lock().await;
-        let pool = s
-            .db_pool
-            .clone()
-            .ok_or("Base de données non connectée")?;
-        let config = s
-            .config
-            .clone()
-            .ok_or("Application non configurée")?;
+        let pool = s.db_pool.clone().ok_or("Base de données non connectée")?;
+        let config = s.config.clone().ok_or("Application non configurée")?;
         let jwt_secret = s.jwt_secret.clone();
         (pool, config, jwt_secret)
     };
@@ -84,8 +78,7 @@ pub async fn cmd_ldap_login(
         "department",
         "title",
         "telephoneNumber",
-        "thumbnailPhoto",
-        &config.ldap_user_attribute,
+        config.ldap_user_attribute.as_str(),
     ];
 
     let filter = format!(
@@ -122,7 +115,8 @@ pub async fn cmd_ldap_login(
 
     let _ = ldap.unbind().await;
 
-    let user_row = sqlx::query!(
+    // Use runtime query (not query! macro) to avoid compile-time DB schema checks
+    let row = sqlx::query(
         r#"
         INSERT INTO users (username, display_name, email, department, title, phone, ldap_dn, updated_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
@@ -136,33 +130,41 @@ pub async fn cmd_ldap_login(
             updated_at   = NOW()
         RETURNING id, role, avatar_path, status_message, presence_status
         "#,
-        username,
-        display_name,
-        email,
-        department,
-        title,
-        phone,
-        bind_dn,
     )
+    .bind(&username)
+    .bind(&display_name)
+    .bind(&email)
+    .bind(&department)
+    .bind(&title)
+    .bind(&phone)
+    .bind(&bind_dn)
     .fetch_one(&pool)
     .await
     .map_err(|e| format!("Erreur base de données : {e}"))?;
 
-    sqlx::query!(
+    use sqlx::Row;
+    let user_id: i64 = row.try_get("id").map_err(|e| e.to_string())?;
+    let role: String = row.try_get("role").map_err(|e| e.to_string())?;
+    let avatar_path: Option<String> = row.try_get("avatar_path").ok().flatten();
+    let status_message: Option<String> = row.try_get("status_message").ok().flatten();
+
+    // Update presence
+    sqlx::query(
         "INSERT INTO user_presence (user_id, status, last_heartbeat)
          VALUES ($1, 'online', NOW())
          ON CONFLICT (user_id) DO UPDATE SET status = 'online', last_heartbeat = NOW()",
-        user_row.id
     )
+    .bind(user_id)
     .execute(&pool)
     .await
     .ok();
 
+    // Generate JWT
     let now = Utc::now();
     let claims = Claims {
         sub: username.clone(),
-        user_id: user_row.id,
-        role: user_row.role.clone(),
+        user_id,
+        role: role.clone(),
         iat: now.timestamp(),
         exp: (now + Duration::hours(8)).timestamp(),
     };
@@ -174,28 +176,29 @@ pub async fn cmd_ldap_login(
     )
     .map_err(|e| format!("Erreur JWT : {e}"))?;
 
-    sqlx::query!(
+    // Audit log
+    sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, details) VALUES ($1, 'login', $2)",
-        user_row.id,
-        serde_json::json!({ "username": username })
     )
+    .bind(user_id)
+    .bind(serde_json::json!({ "username": username }).to_string())
     .execute(&pool)
     .await
     .ok();
 
     Ok(LoginResult {
         user: UserProfile {
-            id: user_row.id,
+            id: user_id,
             username,
             display_name,
             email,
             department,
             title,
             phone,
-            avatar_path: user_row.avatar_path,
-            role: user_row.role,
+            avatar_path,
+            role,
             presence_status: "online".to_string(),
-            status_message: user_row.status_message,
+            status_message,
         },
         token,
     })
@@ -211,24 +214,27 @@ pub async fn cmd_logout(
         (s.db_pool.clone(), s.jwt_secret.clone())
     };
 
-    if let (Some(pool), Ok(data)) = (pool, decode::<Claims>(
-        &token,
-        &DecodingKey::from_secret(jwt_secret.as_bytes()),
-        &Validation::new(Algorithm::HS256),
-    )) {
+    if let (Some(pool), Ok(data)) = (
+        pool,
+        decode::<Claims>(
+            &token,
+            &DecodingKey::from_secret(jwt_secret.as_bytes()),
+            &Validation::new(Algorithm::HS256),
+        ),
+    ) {
         let user_id = data.claims.user_id;
-        sqlx::query!(
+        sqlx::query(
             "UPDATE user_presence SET status = 'offline', last_heartbeat = NOW() WHERE user_id = $1",
-            user_id
         )
+        .bind(user_id)
         .execute(&pool)
         .await
         .ok();
 
-        sqlx::query!(
+        sqlx::query(
             "INSERT INTO audit_logs (actor_id, action) VALUES ($1, 'logout')",
-            user_id
         )
+        .bind(user_id)
         .execute(&pool)
         .await
         .ok();
@@ -239,7 +245,7 @@ pub async fn cmd_logout(
 
 #[derive(Debug, Serialize)]
 pub struct SessionInfo {
-    pub user_id: i32,
+    pub user_id: i64,
     pub username: String,
     pub role: String,
     pub expires_at: i64,
