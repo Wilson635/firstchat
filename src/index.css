@@ -154,26 +154,18 @@ body {
 /* ─── Chat background variants ─────────────────────────────────────────── */
 /* Applied by ThemeProvider based on themeStore.chatBackground value         */
 
-[data-chat-bg="default"] {
-  --color-chat-bg: #efeae2;
-}
-.dark [data-chat-bg="default"] {
-  --color-chat-bg: #0b141a;
-}
+/* NOTE: selectors use NO SPACE between .dark and [data-chat-bg] because both
+   classes target the SAME element (document.documentElement). A space would
+   mean "descendant", which would never match. */
 
-[data-chat-bg="white"] {
-  --color-chat-bg: #ffffff;
-}
-.dark [data-chat-bg="white"] {
-  --color-chat-bg: #1e1e2e;
-}
+[data-chat-bg="default"]      { --color-chat-bg: #efeae2; }
+.dark[data-chat-bg="default"] { --color-chat-bg: #0b141a; }
 
-[data-chat-bg="dark"] {
-  --color-chat-bg: #2a2a3a;
-}
-.dark [data-chat-bg="dark"] {
-  --color-chat-bg: #050a0e;
-}
+[data-chat-bg="white"]      { --color-chat-bg: #ffffff; }
+.dark[data-chat-bg="white"] { --color-chat-bg: #1e1e2e; }
+
+[data-chat-bg="dark"]      { --color-chat-bg: #2a2a3a; }
+.dark[data-chat-bg="dark"] { --color-chat-bg: #050a0e; }
 
 /* Dot pattern: subtle repeating dots */
 [data-chat-bg="pattern-dots"] {
@@ -181,19 +173,19 @@ body {
   --chat-bg-image: radial-gradient(circle, rgba(0,0,0,0.08) 1px, transparent 1px);
   --chat-bg-size: 20px 20px;
 }
-.dark [data-chat-bg="pattern-dots"] {
+.dark[data-chat-bg="pattern-dots"] {
   --color-chat-bg: #0b141a;
   --chat-bg-image: radial-gradient(circle, rgba(255,255,255,0.06) 1px, transparent 1px);
   --chat-bg-size: 20px 20px;
 }
 
-/* Bubble pattern: WhatsApp-style tiled SVG pattern */
+/* Bubble pattern: WhatsApp-style tiled SVG */
 [data-chat-bg="pattern-bubble"] {
   --color-chat-bg: #e5ddd5;
   --chat-bg-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Ccircle cx='15' cy='15' r='6' fill='none' stroke='rgba(0,0,0,0.06)' stroke-width='1.5'/%3E%3Ccircle cx='45' cy='35' r='4' fill='none' stroke='rgba(0,0,0,0.05)' stroke-width='1.5'/%3E%3Crect x='8' y='32' width='14' height='8' rx='4' fill='none' stroke='rgba(0,0,0,0.05)' stroke-width='1.5'/%3E%3Crect x='38' y='10' width='14' height='8' rx='4' fill='none' stroke='rgba(0,0,0,0.04)' stroke-width='1.5'/%3E%3C/svg%3E");
   --chat-bg-size: 60px 60px;
 }
-.dark [data-chat-bg="pattern-bubble"] {
+.dark[data-chat-bg="pattern-bubble"] {
   --color-chat-bg: #0b141a;
   --chat-bg-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Ccircle cx='15' cy='15' r='6' fill='none' stroke='rgba(255,255,255,0.05)' stroke-width='1.5'/%3E%3Ccircle cx='45' cy='35' r='4' fill='none' stroke='rgba(255,255,255,0.04)' stroke-width='1.5'/%3E%3Crect x='8' y='32' width='14' height='8' rx='4' fill='none' stroke='rgba(255,255,255,0.04)' stroke-width='1.5'/%3E%3Crect x='38' y='10' width='14' height='8' rx='4' fill='none' stroke='rgba(255,255,255,0.03)' stroke-width='1.5'/%3E%3C/svg%3E");
   --chat-bg-size: 60px 60px;

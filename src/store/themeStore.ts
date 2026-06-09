@@ -6,11 +6,27 @@ export type ThemeMode = "light" | "dark" | "system";
 export type AccentColor = "green" | "blue" | "purple" | "orange" | "red";
 export type FontSize = "small" | "medium" | "large";
 export type ChatBackground =
-  | "default"     // WhatsApp beige / dark navy
-  | "white"       // clean white / dark
-  | "dark"        // near-black / near-black
-  | "pattern-dots"    // subtle dot pattern
-  | "pattern-bubble"; // WhatsApp-style bubble pattern
+  | "default"         // WhatsApp beige / dark navy
+  | "white"           // clean white / dark purple
+  | "dark"            // near-black
+  | "pattern-dots"    // subtle dot grid
+  | "pattern-bubble"; // WhatsApp-style chat bubble pattern
+
+/** Map legacy ChatBackground ids (from old persisted data) to current ids. */
+const LEGACY_BG_MAP: Record<string, ChatBackground> = {
+  light:    "white",
+  pattern1: "pattern-dots",
+  pattern2: "pattern-bubble",
+};
+
+function normalizeChatBg(raw: unknown): ChatBackground {
+  const valid: ChatBackground[] = [
+    "default", "white", "dark", "pattern-dots", "pattern-bubble",
+  ];
+  const str = String(raw ?? "");
+  if (valid.includes(str as ChatBackground)) return str as ChatBackground;
+  return LEGACY_BG_MAP[str] ?? "default";
+}
 
 interface ThemeState {
   theme: ThemeMode;
@@ -37,10 +53,14 @@ export const useThemeStore = create<ThemeState>()(
     }),
     {
       name: "enterprise-chat-theme",
-      // Persist to Tauri encrypted store (desktop) or sessionStorage (web preview).
-      // Theme preferences are not secrets but keeping them in secureStorage
-      // avoids any plaintext exposure and provides consistent storage behaviour.
+      // Tauri desktop : plugin-store chiffré ; web preview : sessionStorage.
       storage: createJSONStorage(() => secureStorage),
+      // Normalize legacy chatBackground values during rehydration
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          state.chatBackground = normalizeChatBg(state.chatBackground);
+        }
+      },
     }
   )
 );
