@@ -1,6 +1,6 @@
 import { useThemeStore, AccentColor, FontSize } from "@/store/themeStore";
 import { useAuthStore } from "@/store/authStore";
-import { invoke } from "@tauri-apps/api/core";
+import { authService } from "@/services/authService";
 
 const accentColors: { id: AccentColor; label: string; color: string }[] = [
   { id: "green",  label: "WhatsApp",  color: "#00a884" },
@@ -18,12 +18,13 @@ const fontSizes: { id: FontSize; label: string }[] = [
 
 export function SettingsPage() {
   const { theme, accentColor, fontSize, setTheme, setAccentColor, setFontSize } = useThemeStore();
-  const { user, clearAuth } = useAuthStore();
+  const { user, token, clearAuth } = useAuthStore();
 
   const handleLogout = async () => {
-    try {
-      await invoke("cmd_logout");
-    } catch (_) {}
+    // Invalidate session on the server (best-effort, always clear local state)
+    if (token) {
+      await authService.logout(token);
+    }
     clearAuth();
     window.location.href = "/login";
   };

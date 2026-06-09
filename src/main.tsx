@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import { router } from "@/router";
 import { useThemeStore } from "@/store/themeStore";
+import { AppInitializer } from "@/components/AppInitializer";
 import "@/index.css";
 
 function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -10,8 +11,17 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle("dark", theme === "dark");
-    root.classList.toggle("light", theme === "light");
+
+    // System theme detection
+    const effectiveTheme =
+      theme === "system"
+        ? window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light"
+        : theme;
+
+    root.classList.toggle("dark", effectiveTheme === "dark");
+    root.classList.toggle("light", effectiveTheme === "light");
     root.setAttribute("data-font-size", fontSize);
 
     const accentMap: Record<string, Record<string, string>> = {
@@ -81,6 +91,17 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
     Object.entries(palette).forEach(([key, value]) => {
       root.style.setProperty(key, value);
     });
+
+    // Listen for system theme changes
+    if (theme === "system") {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      const handler = (e: MediaQueryListEvent) => {
+        root.classList.toggle("dark", e.matches);
+        root.classList.toggle("light", !e.matches);
+      };
+      mq.addEventListener("change", handler);
+      return () => mq.removeEventListener("change", handler);
+    }
   }, [theme, accentColor, fontSize]);
 
   return <>{children}</>;
@@ -89,7 +110,9 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ThemeProvider>
-      <RouterProvider router={router} />
+      <AppInitializer>
+        <RouterProvider router={router} />
+      </AppInitializer>
     </ThemeProvider>
   </React.StrictMode>
 );

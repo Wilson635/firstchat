@@ -7,9 +7,14 @@ interface AuthGuardProps {
 }
 
 export function AuthGuard({ children }: AuthGuardProps) {
-  const { isAuthenticated } = useAuthStore();
-  const { isConfigured } = useAppStore();
+  const { isAuthenticated, sessionChecked } = useAuthStore();
+  const { isConfigured, isInitializing } = useAppStore();
   const location = useLocation();
+
+  // Still initializing — AppInitializer renders the spinner, don't redirect yet
+  if (isInitializing || !sessionChecked) {
+    return null;
+  }
 
   if (!isConfigured) {
     return <Navigate to="/setup" state={{ from: location }} replace />;

@@ -206,12 +206,18 @@ pub async fn cmd_ldap_login(
 
 #[tauri::command]
 pub async fn cmd_logout(
-    token: String,
+    token: Option<String>,
     state: State<'_, SharedState>,
 ) -> Result<(), String> {
     let (pool, jwt_secret) = {
         let s = state.lock().await;
         (s.db_pool.clone(), s.jwt_secret.clone())
+    };
+
+    // Token is optional — callers that don't have one still get a clean logout
+    let token = match token {
+        Some(t) => t,
+        None => return Ok(()),
     };
 
     if let (Some(pool), Ok(data)) = (
