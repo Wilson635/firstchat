@@ -1,0 +1,152 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Palette WhatsApp – Accent vert (par défaut) ─── */
+:root {
+  --accent-green:   #00a884;
+  --accent-blue:    #0078d4;
+  --accent-purple:  #7c3aed;
+  --accent-orange:  #ea580c;
+  --accent-red:     #dc2626;
+
+  /* Couleur primaire active (changeable par l'utilisateur) */
+  --color-primary-50:  #e6f7f4;
+  --color-primary-100: #b3e8df;
+  --color-primary-200: #80d9ca;
+  --color-primary-300: #4dcab5;
+  --color-primary-400: #26bda6;
+  --color-primary-500: #00a884;
+  --color-primary-600: #009878;
+  --color-primary-700: #008469;
+  --color-primary-800: #00715a;
+  --color-primary-900: #004d3e;
+}
+
+/* ─── Light mode ─── */
+:root, .light {
+  --color-surface:           #ffffff;
+  --color-surface-secondary: #f0f2f5;
+  --color-surface-tertiary:  #e9edef;
+
+  --color-chat-bg:       #efeae2;
+  --color-chat-outgoing: #d9fdd3;
+  --color-chat-incoming: #ffffff;
+
+  --color-border:        #e9edef;
+  --color-border-strong: #c4c4c4;
+
+  --color-text-primary:   #111b21;
+  --color-text-secondary: #3b4a54;
+  --color-text-muted:     #667781;
+  --color-text-inverse:   #ffffff;
+
+  --color-sidebar-bg:    #ffffff;
+  --color-header-bg:     #f0f2f5;
+  --color-input-bg:      #f0f2f5;
+  --color-hover:         rgba(0,0,0,0.05);
+  --color-active:        rgba(0,168,132,0.1);
+  --color-unread-badge:  #00a884;
+
+  --color-scrollbar:     rgba(0,0,0,0.15);
+}
+
+/* ─── Dark mode ─── */
+.dark {
+  --color-surface:           #111b21;
+  --color-surface-secondary: #202c33;
+  --color-surface-tertiary:  #2a3942;
+
+  --color-chat-bg:       #0b141a;
+  --color-chat-outgoing: #005c4b;
+  --color-chat-incoming: #202c33;
+
+  --color-border:        #2a3942;
+  --color-border-strong: #3b4a54;
+
+  --color-text-primary:   #e9edef;
+  --color-text-secondary: #aebac1;
+  --color-text-muted:     #667781;
+  --color-text-inverse:   #111b21;
+
+  --color-sidebar-bg:    #111b21;
+  --color-header-bg:     #202c33;
+  --color-input-bg:      #2a3942;
+  --color-hover:         rgba(255,255,255,0.05);
+  --color-active:        rgba(0,168,132,0.15);
+  --color-unread-badge:  #00a884;
+
+  --color-scrollbar:     rgba(255,255,255,0.15);
+}
+
+/* ─── Base ─── */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-text-primary);
+  background-color: var(--color-surface);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── Scrollbar custom ─── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-scrollbar);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-strong);
+}
+
+/* ─── Utility classes ─── */
+.sidebar-bg   { background-color: var(--color-sidebar-bg); }
+.header-bg    { background-color: var(--color-header-bg); }
+.surface-bg   { background-color: var(--color-surface); }
+.surface-2-bg { background-color: var(--color-surface-secondary); }
+.input-bg     { background-color: var(--color-input-bg); }
+.chat-bg      { background-color: var(--color-chat-bg); }
+
+.text-primary   { color: var(--color-text-primary); }
+.text-secondary { color: var(--color-text-secondary); }
+.text-muted     { color: var(--color-text-muted); }
+
+.border-theme  { border-color: var(--color-border); }
+
+.hover-bg { transition: background-color 0.1s; }
+.hover-bg:hover { background-color: var(--color-hover); }
+
+.active-bg { background-color: var(--color-active) !important; }
+
+/* ─── Font size variants ─── */
+[data-font-size="small"]  { font-size: 13px; }
+[data-font-size="medium"] { font-size: 15px; }
+[data-font-size="large"]  { font-size: 17px; }
+
+/* ─── Chat bubble ─── */
+.bubble-outgoing { background-color: var(--color-chat-outgoing); }
+.bubble-incoming { background-color: var(--color-chat-incoming); }
+
+/* ─── Transitions ─── */
+.theme-transition,
+.theme-transition * {
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
