@@ -22,9 +22,11 @@ pub struct UserProfile {
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Claims {
-    sub: String,
+    sub: String,       // username
     user_id: i64,
     role: String,
+    /// session_version at the time of login — invalidated when logout increments it
+    session_version: i32,
     exp: i64,
     iat: i64,
 }
@@ -48,6 +50,10 @@ pub async fn cmd_ldap_login(
         let jwt_secret = s.jwt_secret.clone();
         (pool, config, jwt_secret)
     };
+
+    if jwt_secret.is_empty() {
+        return Err("Serveur non prêt — veuillez réessayer dans un instant.".to_string());
+    }
 
     let ldap_url = if config.ldap_use_tls {
         format!("ldaps://{}:{}", config.ldap_host, config.ldap_port)
@@ -115,20 +121,20 @@ pub async fn cmd_ldap_login(
 
     let _ = ldap.unbind().await;
 
-    // Use runtime query (not query! macro) to avoid compile-time DB schema checks
+    // Upsert user and fetch id, role, session_version
     let row = sqlx::query(
         r#"
         INSERT INTO users (username, display_name, email, department, title, phone, ldap_dn, updated_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
         ON CONFLICT (username) DO UPDATE SET
-            display_name = EXCLUDED.display_name,
-            email        = EXCLUDED.email,
-            department   = EXCLUDED.department,
-            title        = EXCLUDED.title,
-            phone        = EXCLUDED.phone,
-            ldap_dn      = EXCLUDED.ldap_dn,
-            updated_at   = NOW()
-        RETURNING id, role, avatar_path, status_message, presence_status
+            display_name     = EXCLUDED.display_name,
+            email            = EXCLUDED.email,
+            department       = EXCLUDED.department,
+            title            = EXCLUDED.title,
+            phone            = EXCLUDED.phone,
+            ldap_dn          = EXCLUDED.ldap_dn,
+            updated_at       = NOW()
+        RETURNING id, role, avatar_path, status_message, presence_status, session_version
         "#,
     )
     .bind(&username)
@@ -147,6 +153,7 @@ pub async fn cmd_ldap_login(
     let role: String = row.try_get("role").map_err(|e| e.to_string())?;
     let avatar_path: Option<String> = row.try_get("avatar_path").ok().flatten();
     let status_message: Option<String> = row.try_get("status_message").ok().flatten();
+    let session_version: i32 = row.try_get("session_version").unwrap_or(1);
 
     // Update presence
     sqlx::query(
@@ -159,12 +166,13 @@ pub async fn cmd_ldap_login(
     .await
     .ok();
 
-    // Generate JWT
+    // Generate JWT containing session_version for revocation checks
     let now = Utc::now();
     let claims = Claims {
         sub: username.clone(),
         user_id,
         role: role.clone(),
+        session_version,
         iat: now.timestamp(),
         exp: (now + Duration::hours(8)).timestamp(),
     };
@@ -229,6 +237,17 @@ pub async fn cmd_logout(
         ),
     ) {
         let user_id = data.claims.user_id;
+
+        // Increment session_version — all previously issued tokens become invalid
+        sqlx::query(
+            "UPDATE users SET session_version = session_version + 1 WHERE id = $1",
+        )
+        .bind(user_id)
+        .execute(&pool)
+        .await
+        .ok();
+
+        // Update presence to offline
         sqlx::query(
             "UPDATE user_presence SET status = 'offline', last_heartbeat = NOW() WHERE user_id = $1",
         )
@@ -237,6 +256,7 @@ pub async fn cmd_logout(
         .await
         .ok();
 
+        // Audit log
         sqlx::query(
             "INSERT INTO audit_logs (actor_id, action) VALUES ($1, 'logout')",
         )
@@ -262,9 +282,9 @@ pub async fn cmd_get_session(
     token: String,
     state: State<'_, SharedState>,
 ) -> Result<SessionInfo, String> {
-    let jwt_secret = {
+    let (pool, jwt_secret) = {
         let s = state.lock().await;
-        s.jwt_secret.clone()
+        (s.db_pool.clone(), s.jwt_secret.clone())
     };
 
     let data = decode::<Claims>(
@@ -274,11 +294,33 @@ pub async fn cmd_get_session(
     )
     .map_err(|_| "Session expirée ou invalide".to_string())?;
 
+    let claims = data.claims;
+
+    // Verify session_version matches the current value in the DB.
+    // A mismatch means the user has logged out since this token was issued.
+    if let Some(pool) = pool {
+        let row = sqlx::query(
+            "SELECT session_version FROM users WHERE id = $1",
+        )
+        .bind(claims.user_id)
+        .fetch_optional(&pool)
+        .await
+        .map_err(|e| format!("Erreur base de données : {e}"))?;
+
+        if let Some(row) = row {
+            use sqlx::Row;
+            let db_version: i32 = row.try_get("session_version").unwrap_or(1);
+            if claims.session_version != db_version {
+                return Err("Session invalidée — veuillez vous reconnecter.".to_string());
+            }
+        }
+    }
+
     Ok(SessionInfo {
-        user_id: data.claims.user_id,
-        username: data.claims.sub,
-        role: data.claims.role,
-        expires_at: data.claims.exp,
+        user_id: claims.user_id,
+        username: claims.sub,
+        role: claims.role,
+        expires_at: claims.exp,
     })
 }
 
@@ -287,9 +329,9 @@ pub async fn cmd_refresh_session(
     token: String,
     state: State<'_, SharedState>,
 ) -> Result<String, String> {
-    let jwt_secret = {
+    let (pool, jwt_secret) = {
         let s = state.lock().await;
-        s.jwt_secret.clone()
+        (s.db_pool.clone(), s.jwt_secret.clone())
     };
 
     let mut validation = Validation::new(Algorithm::HS256);
@@ -302,11 +344,33 @@ pub async fn cmd_refresh_session(
     )
     .map_err(|_| "Token invalide".to_string())?;
 
+    let claims = data.claims;
+
+    // Check session_version before issuing a new token
+    if let Some(pool) = pool {
+        let row = sqlx::query(
+            "SELECT session_version FROM users WHERE id = $1",
+        )
+        .bind(claims.user_id)
+        .fetch_optional(&pool)
+        .await
+        .map_err(|e| format!("Erreur DB : {e}"))?;
+
+        if let Some(row) = row {
+            use sqlx::Row;
+            let db_version: i32 = row.try_get("session_version").unwrap_or(1);
+            if claims.session_version != db_version {
+                return Err("Session invalidée — veuillez vous reconnecter.".to_string());
+            }
+        }
+    }
+
     let now = Utc::now();
     let new_claims = Claims {
-        sub: data.claims.sub,
-        user_id: data.claims.user_id,
-        role: data.claims.role,
+        sub: claims.sub,
+        user_id: claims.user_id,
+        role: claims.role,
+        session_version: claims.session_version,
         iat: now.timestamp(),
         exp: (now + Duration::hours(8)).timestamp(),
     };

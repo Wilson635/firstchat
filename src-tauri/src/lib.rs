@@ -17,7 +17,8 @@ impl AppState {
         Self {
             db_pool: None,
             config: None,
-            jwt_secret: uuid::Uuid::new_v4().to_string(),
+            // Temporary placeholder — replaced with the persisted secret during initialize_app
+            jwt_secret: String::new(),
         }
     }
 }
@@ -66,11 +67,56 @@ pub fn run() {
         .expect("error while running Enterprise Chat");
 }
 
+/// Load the persistent JWT signing secret from disk, or generate and persist
+/// one on first run.  The secret is a 64-char hex string stored at
+/// `$APP_CONFIG_DIR/jwt_secret.key`.
+///
+/// Using a stable, persisted secret ensures that tokens issued in one
+/// process remain valid after an app restart (until they expire or the user
+/// logs out, which increments `session_version` in the DB).
+async fn load_or_create_jwt_secret(app_handle: &tauri::AppHandle) -> String {
+    let secret_path = app_handle
+        .path()
+        .app_config_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."))
+        .join("jwt_secret.key");
+
+    // Try to load existing secret
+    if let Ok(existing) = std::fs::read_to_string(&secret_path) {
+        let existing = existing.trim().to_string();
+        if existing.len() >= 32 {
+            tracing::info!("JWT secret loaded from disk ✓");
+            return existing;
+        }
+    }
+
+    // Generate a new 64-char hex secret (256 bits of entropy)
+    let a = uuid::Uuid::new_v4().as_simple().to_string();
+    let b = uuid::Uuid::new_v4().as_simple().to_string();
+    let secret = format!("{a}{b}");
+
+    if let Some(parent) = secret_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    match std::fs::write(&secret_path, &secret) {
+        Ok(_) => tracing::info!("JWT secret generated and persisted ✓"),
+        Err(e) => tracing::warn!("Could not persist JWT secret: {e}"),
+    }
+    secret
+}
+
 async fn initialize_app(
     app_handle: tauri::AppHandle,
     state: SharedState,
 ) -> anyhow::Result<()> {
     tracing::info!("Initializing Enterprise Chat...");
+
+    // Load / generate stable JWT secret before anything else
+    let jwt_secret = load_or_create_jwt_secret(&app_handle).await;
+    {
+        let mut s = state.lock().await;
+        s.jwt_secret = jwt_secret;
+    }
 
     let config_path = app_handle
         .path()

@@ -1,15 +1,19 @@
 /**
- * AppInitializer — runs once on startup.
+ * AppInitializer — runs once at startup, after Zustand has finished
+ * rehydrating from secureStorage.
  *
  * Responsibilities:
- * 1. Ask the backend whether the app is configured and the DB connected.
- * 2. If a JWT token is stored locally, validate it with the backend.
- *    If valid → restore the authenticated session (user profile already
- *    persisted in Zustand).
- *    If expired → clear auth state so the user lands on /login.
- * 3. Mark initialization complete so the router guards can make decisions.
+ * 1. Wait for Zustand persist hydration to complete (fixes race where token
+ *    is read before async secureStorage responds).
+ * 2. Migrate any legacy localStorage tokens (one-time cleanup).
+ * 3. Ask the backend whether the app is configured and the DB is connected.
+ * 4. If a JWT token is stored, validate it with the backend:
+ *    - Valid   → restore the session (user profile already persisted in Zustand).
+ *    - Expired or version mismatch → clear auth state → user lands on /login.
+ * 5. Refresh the token automatically if it expires within 30 minutes.
+ * 6. Mark initialization complete so route guards can make decisions.
  *
- * Shows a full-screen loading spinner during the async check so the user
+ * Shows a full-screen loading spinner during all async work so the user
  * doesn't see a flicker of the login page before the session is restored.
  */
 
@@ -24,12 +28,16 @@ interface AppInitializerProps {
 }
 
 export function AppInitializer({ children }: AppInitializerProps) {
-  const { token, isAuthenticated, setSessionChecked, clearAuth, sessionChecked } =
-    useAuthStore();
+  const hasHydrated = useAuthStore((s) => s._hasHydrated);
+  const { token, setSessionChecked, clearAuth } = useAuthStore();
   const { setConfig, setDbConnected, setInitializing, setInitError, isInitializing } =
     useAppStore();
 
+  // Run the init sequence only AFTER Zustand has fully rehydrated from
+  // secureStorage, so `token` reflects the persisted value.
   useEffect(() => {
+    if (!hasHydrated) return; // wait for hydration
+
     let cancelled = false;
 
     async function init() {
@@ -59,18 +67,16 @@ export function AppInitializer({ children }: AppInitializerProps) {
               });
             }
           } catch {
-            // Config file might not be readable — still mark as configured
-            // based on backend status
+            // Config might not be readable — still trust backend status
           }
         }
 
-        // 2. Validate stored JWT token
+        // 2. Validate stored JWT token (now safely read after hydration)
         if (token) {
           try {
             const session = await authService.getSession(token);
             if (!cancelled) {
-              // Token is valid.
-              // If the token expires in less than 30 minutes, refresh it.
+              // Token is valid — refresh if expiring soon
               const expiresIn = session.expires_at - Math.floor(Date.now() / 1000);
               if (expiresIn < 1800) {
                 try {
@@ -85,7 +91,7 @@ export function AppInitializer({ children }: AppInitializerProps) {
               setSessionChecked(true);
             }
           } catch {
-            // Token invalid or expired — force re-login
+            // Token invalid, expired, or session_version mismatch → force re-login
             if (!cancelled) {
               clearAuth();
             }
@@ -97,7 +103,6 @@ export function AppInitializer({ children }: AppInitializerProps) {
         }
       } catch {
         // Backend not available (pure web preview without Tauri)
-        // In this case isConfigured stays false → redirect to /setup
         if (!cancelled) {
           setInitError("Application non connectée au backend Tauri.");
           setSessionChecked(true);
@@ -113,10 +118,12 @@ export function AppInitializer({ children }: AppInitializerProps) {
     return () => {
       cancelled = true;
     };
+  // `token` is read after hydration — safe to include; re-running on token
+  // change is intentional (e.g. after refresh).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hasHydrated]);
 
-  if (isInitializing && !sessionChecked) {
+  if (!hasHydrated || isInitializing) {
     return (
       <div
         className="fixed inset-0 flex flex-col items-center justify-center gap-4"

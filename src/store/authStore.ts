@@ -23,11 +23,14 @@ interface AuthState {
   isLoading: boolean;
   error: string | null;
   sessionChecked: boolean;
+  /** Set to true once Zustand has finished rehydrating from secureStorage. */
+  _hasHydrated: boolean;
   setUser: (user: UserProfile, token: string) => void;
   clearAuth: () => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setSessionChecked: (checked: boolean) => void;
+  setHasHydrated: (v: boolean) => void;
   updatePresence: (status: UserProfile["presenceStatus"]) => void;
   updateProfile: (patch: Partial<UserProfile>) => void;
 }
@@ -41,6 +44,7 @@ export const useAuthStore = create<AuthState>()(
       isLoading: false,
       error: null,
       sessionChecked: false,
+      _hasHydrated: false,
       setUser: (user, token) =>
         set({ user, token, isAuthenticated: true, error: null }),
       clearAuth: () =>
@@ -53,6 +57,7 @@ export const useAuthStore = create<AuthState>()(
       setLoading: (isLoading) => set({ isLoading }),
       setError: (error) => set({ error }),
       setSessionChecked: (sessionChecked) => set({ sessionChecked }),
+      setHasHydrated: (v) => set({ _hasHydrated: v }),
       updatePresence: (presenceStatus) =>
         set((state) =>
           state.user ? { user: { ...state.user, presenceStatus } } : {}
@@ -73,6 +78,16 @@ export const useAuthStore = create<AuthState>()(
         user: state.user,
         isAuthenticated: state.isAuthenticated,
       }),
+      onRehydrateStorage: () => (state) => {
+        // Called when hydration from secureStorage completes (success or failure).
+        // This is the safe moment to read `token` from the store.
+        if (state) {
+          state.setHasHydrated(true);
+        } else {
+          // Hydration failed — mark hydrated so the app doesn't stall
+          useAuthStore.getState().setHasHydrated(true);
+        }
+      },
     }
   )
 );
