@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { secureStorage } from "@/services/secureStorage";
 
 export interface UserProfile {
   id: number;
@@ -63,8 +64,10 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "enterprise-chat-auth",
-      storage: createJSONStorage(() => localStorage),
-      // Persist both token AND user profile so session survives page reload
+      // JWT and user profile stored in Tauri encrypted store (desktop) or
+      // sessionStorage (web preview only — cleared on tab close).
+      // Never use localStorage for sensitive auth data.
+      storage: createJSONStorage(() => secureStorage),
       partialize: (state) => ({
         token: state.token,
         user: state.user,

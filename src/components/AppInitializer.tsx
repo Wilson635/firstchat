@@ -17,6 +17,7 @@ import { useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { useAppStore } from "@/store/appStore";
 import { authService } from "@/services/authService";
+import { migrateFromLocalStorage } from "@/services/secureStorage";
 
 interface AppInitializerProps {
   children: React.ReactNode;
@@ -32,6 +33,9 @@ export function AppInitializer({ children }: AppInitializerProps) {
     let cancelled = false;
 
     async function init() {
+      // Clean up any legacy localStorage tokens from previous versions
+      await migrateFromLocalStorage();
+
       try {
         // 1. Check app status from backend
         const status = await authService.getAppStatus();

@@ -1,4 +1,4 @@
-modules = ["rust-stable", "nodejs-20"]
+modules = ["rust-stable", "nodejs-20", "python-3.11"]
 [nix]
 channel = "stable-25_05"
 
